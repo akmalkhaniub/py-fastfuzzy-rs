@@ -143,6 +143,10 @@ pub fn parallel_fuzzy_search(
     top_k: usize,
     threshold: f64,
 ) -> Vec<MatchResult> {
+    if top_k == 0 || threshold.is_nan() {
+        return Vec::new();
+    }
+
     let mut matches: Vec<MatchResult> = candidates
         .par_iter()
         .filter_map(|cand| {
@@ -158,8 +162,13 @@ pub fn parallel_fuzzy_search(
         })
         .collect();
 
-    // Sort descending by score
-    matches.par_sort_unstable_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    // Sort descending by score, with deterministic lexicographical tie-breaker
+    matches.par_sort_unstable_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.candidate.cmp(&b.candidate))
+    });
 
     if matches.len() > top_k {
         matches.truncate(top_k);
